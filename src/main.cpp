@@ -89,9 +89,9 @@ lemlib::Chassis chassis(drivetrain, // drivetrain settings
 );
 
 lemlib::PID claw_pid(
-		30, // kP
-        0.01, // kI
-        7, // kD
+		50, // kP
+        0.00, // kI
+        3, // kD
         5, // integral anti windup range
         false);
 
@@ -100,6 +100,8 @@ std::atomic<double> controller_input{0.0};
 std::atomic<double> claw_target{0.0};
 std::atomic<bool> claw_pid_enabled{false};
 std::atomic<bool> claw_new_target{false};
+std::atomic<bool> user_control_enabled{false};
+
 
 
 void claw_task_move(void* param) {
@@ -117,26 +119,32 @@ void claw_task_move(void* param) {
 			
 			double target = claw_target.load();
 			double error = target - claw_position;
-			double output = claw_pid.update(error);
+			double output = -claw_pid.update(error);
 			output = std::clamp(output, -12000.0, 12000.0);
 			claw.move_voltage(output); 
 	
-	 		if (std::abs(error) < 5.0) {
+	 		if (std::abs(error) < 3.0) {
             	claw_pid_enabled.store(false);
-				claw.move_voltage(0);
+				claw.brake();
 				}
 			
 
-			pros::delay(20);
+			
 		}
-		else if (claw_pid_enabled.load() == false) {
+		else {
 			claw_pid.reset();
-			claw.move_voltage(controller_input.load());
-			pros::delay(20);
+			double claw_input = controller_input.load();
+			if (claw_input != 0) {
+				claw.move_voltage(claw_input);
+			}
+			else {
+				claw.brake();
+			}
 		}
+	pros::delay(20);
 	}
-	claw.move_voltage(0);
-}
+	
+	}
 
 
 
@@ -230,7 +238,7 @@ int a(){
  double target_claw_down = 211.64;
  void opcontrol() {
 	chassis.setPose(0, 0, 0);
-	pros::Task claw_task(claw_task_move);
+	pros::Task claw_task_pid(claw_task_move);
 	while (true) {
 		
 		
@@ -247,7 +255,9 @@ int a(){
 			
 		if (master.get_analog(ANALOG_RIGHT_Y) > 0) {
 			double_reverse_bar.move_voltage(master.get_analog(ANALOG_RIGHT_Y) * (12000.0 / 127.0));
-			
+			claw_target.store(target_claw_up);
+	claw_new_target.store(true);
+	claw_pid_enabled.store(true);
 		}
 		else if (master.get_analog(ANALOG_RIGHT_Y) < 0) {
 			double_reverse_bar.move_voltage(master.get_analog(ANALOG_RIGHT_Y) * (12000.0 / 127.0));
@@ -273,30 +283,29 @@ int a(){
 			claw_intake.brake();
 		}
 
-		if (master.get_digital_new_press(DIGITAL_R1) == 1) {
-			claw_target.store(target_claw_up);
-			
-			claw_new_target.store(true);
-			claw_pid_enabled.store(true);
-		}
-		else if (master.get_digital_new_press(DIGITAL_R2) == 1) {
-			claw_target.store(target_claw_down);
-			
-			claw_new_target.store(true);
-			claw_pid_enabled.store(true);
-		}
+		if (master.get_digital_new_press(DIGITAL_R1)) {
+	claw_target.store(target_claw_up);
+	claw_new_target.store(true);
+	claw_pid_enabled.store(true);
+}
+		else if (master.get_digital_new_press(DIGITAL_R2)) {
+	claw_target.store(target_claw_down);
+	claw_new_target.store(true);
+	claw_pid_enabled.store(true);
+}
 
-		if (master.get_digital(DIGITAL_B) == 1) {
-			claw_pid_enabled.store(false);
-			controller_input.store(12000.0);
-		}
-		else if (master.get_digital(DIGITAL_X) == 1) {
-			claw_pid_enabled.store(false);
-			controller_input.store(-12000.0);
-		}
-		else if (claw_pid_enabled.load() != true) {
-			claw.brake();
-		}
+// Y / X: manual control (hold to move)
+if (master.get_digital(DIGITAL_X)) {
+	claw_pid_enabled.store(false);       // cancels any preset move
+	controller_input.store(-12000.0);
+}
+else if (master.get_digital(DIGITAL_B)) {
+	claw_pid_enabled.store(false);
+	controller_input.store(12000.0);
+}
+else {
+	controller_input.store(0.0);         // belongs to X/Y, not R1/R2
+}
 		
 
 		pros::delay(20);                               // Run for 20 ms then update
