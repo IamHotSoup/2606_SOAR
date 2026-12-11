@@ -3,6 +3,7 @@
 #include "lemlib/api.hpp" // IWYU pragma: keep
 #include "lemlib/pid.hpp"
 #include "pros/misc.h"
+#include "pros/motor_group.hpp"
 #include "pros/motors.h"
 #include "pros/rtos.hpp"
 #include <algorithm>
@@ -17,15 +18,19 @@
  double gear_ratio = 36.0/60.0;
 //motor group definition
 pros::Controller master(pros::E_CONTROLLER_MASTER);
-pros::MotorGroup right_mg({10, 19},pros::MotorGearset::blue);    // Creates a motor group with forwards ports 1 & 3 and reversed port 2
-pros::MotorGroup left_mg({-17,- 18},pros::MotorGearset::blue);  // Creates a motor group with forwards port 5 and reversed ports 4 & 6
-pros::MotorGroup double_reverse_bar({15,-14}, pros::MotorGearset::green); // Creates a motor with port 7 and reversed
-pros::MotorGroup intake({-13}, pros::MotorGearset::blue); // Creates a motor with port 8 and reversed
-pros::Motor claw(16, pros::MotorGearset::green); // Creates a motor with port 9 and reversed
-pros::Motor counter_roller(-3, pros::MotorGearset::green); // Creates a motor with port 9 and reversed
-pros::Motor claw_intake(-6, pros::MotorGearset::green); // Creates a motor with port 9 and reversed
+pros::MotorGroup right_mg({-13, 14},pros::MotorGearset::blue);    // Creates a motor group with forwards ports 1 & 3 and reversed port 2
+pros::MotorGroup left_mg({15,- 16},pros::MotorGearset::blue);  // Creates a motor group with forwards port 5 and reversed ports 4 & 6
+pros::MotorGroup double_reverse_bar({19,-18}, pros::MotorGearset::green); // Creates a motor with port 7 and reversed
+//pros::MotorGroup intake({-13}, pros::MotorGearset::blue); // Creates a motor with port 8 and reversed
+//pros::Motor claw(16, pros::MotorGearset::green); // Creates a motor with port 9 and reversed
+//pros::Motor counter_roller(-3, pros::MotorGearset::green); // Creates a motor with port 9 and reversed
+//pros::Motor claw_intake(-6, pros::MotorGearset::green); // Creates a motor with port 9 and reversed
+//pros::Motor lift_motor(15,pros::MotorGearset::green); // Creates a motor with port 9 and reversed
 
-pros::Rotation claw_rotation_sensor(5); // Creates a rotation sensor on port 12
+
+pros::adi::Pneumatics piston('E', false);
+
+//pros::Rotation claw_rotation_sensor(5); // Creates a rotation sensor on port 12
 
 lemlib::Drivetrain drivetrain(&left_mg, // left motor group
                               &right_mg, // right motor group
@@ -34,6 +39,11 @@ lemlib::Drivetrain drivetrain(&left_mg, // left motor group
                               600*gear_ratio, // drivetrain rpm is 600
                               2 // horizontal drift is 2 (for now)
 );
+
+pros::Imu imu_1(9);
+pros::Imu imu_2(8);
+
+pros::Rotation odom_tracking(-10);
 
 lemlib::TrackingWheel left_tracking(
     &left_mg,
@@ -51,33 +61,40 @@ lemlib::TrackingWheel right_tracking(
     600*gear_ratio
 );
 
-lemlib::OdomSensors sensors(&left_tracking, // vertical tracking wheel 1, set to null
-                            &right_tracking, // vertical tracking wheel 2, set to nullptr as we are using IMEs
-                            nullptr, // horizontal tracking wheel 1
-                            nullptr, // horizontal tracking wheel 2, set to nullptr as we don't have a second one
-                            nullptr // inertial sensor
+lemlib::TrackingWheel vertical_tracking_wheel(
+	&odom_tracking, // horizontal tracking wheel 1, set to null
+	lemlib::Omniwheel::NEW_2,
+	1.0,
+	1.0
+);
+
+lemlib::OdomSensors sensors(&vertical_tracking_wheel, // using odom wheel for this
+                            nullptr, // vertical tracking wheel 2, set to nullptr as we are using IMEs
+                            nullptr,
+                            nullptr,
+                            &imu_2 // inertial sensor
 );
 
 lemlib::ControllerSettings lateral_controller(
-    6.5, 
-	0, 
-	3, 
-	3, //anti windup
+    15.5, 
+	1.0, 
+	4.0, 
+	3.0, //anti windup
 	.7, //small error range, in inches 
 	100, //small error range timeout, in ms
-	3, //large error range, in inches
-	5000, //large error range timeout, in ms
-	5  //maximum allecleration (slew)
+	3.0, //large error range, in inches
+	500, //large error range timeout, in ms
+	5.0  //maximum allecleration (slew)
 );
 
 lemlib::ControllerSettings angular_controller(
-    5,
-	0, 
-	3.5, 
-	3, //anti windup
-	1, //small error range, in inches 
+    2.0,
+	0.0, 
+	12.5, 
+	3.0, //anti windup
+	1.0, //small error range, in inches 
 	100, //small error range timeout, in ms
-	3, //large error range, in inches
+	3.0, //large error range, in inches
 	250, //large error range timeout, in ms
 	5  //maximum allecleration (slew)
 );
@@ -89,9 +106,9 @@ lemlib::Chassis chassis(drivetrain, // drivetrain settings
 );
 
 lemlib::PID claw_pid(
-		50, // kP
-        0.00, // kI
-        3, // kD
+		55.0, // kP
+        10.0, // kI
+        3.0, // kD
         5, // integral anti windup range
         false);
 
@@ -114,18 +131,18 @@ void claw_task_move(void* param) {
 		}
 		
 		if (claw_pid_enabled.load() == true) {
-			double claw_position = claw_rotation_sensor.get_position()/100.0;
+			//double claw_position = claw_rotation_sensor.get_position()/100.0;
 
 			
 			double target = claw_target.load();
-			double error = target - claw_position;
+			double error = target; //- claw_position;
 			double output = -claw_pid.update(error);
 			output = std::clamp(output, -12000.0, 12000.0);
-			claw.move_voltage(output); 
+			//claw.move_voltage(output); 
 	
 	 		if (std::abs(error) < 3.0) {
             	claw_pid_enabled.store(false);
-				claw.brake();
+				//claw.brake();
 				}
 			
 
@@ -135,10 +152,10 @@ void claw_task_move(void* param) {
 			claw_pid.reset();
 			double claw_input = controller_input.load();
 			if (claw_input != 0) {
-				claw.move_voltage(claw_input);
+				//claw.move_voltage(claw_input);
 			}
 			else {
-				claw.brake();
+				//	claw.brake();
 			}
 		}
 	pros::delay(20);
@@ -167,16 +184,20 @@ void on_center_button() {
  * to keep execution time for this mode under a few seconds.
  */
 void initialize() {
-	intake.set_brake_mode(pros::E_MOTOR_BRAKE_BRAKE);
-	claw.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
-	double_reverse_bar.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+	//intake.set_brake_mode(pros::E_MOTOR_BRAKE_BRAKE);
+	//claw.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD);
+	double_reverse_bar.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD,0);
+	double_reverse_bar.set_brake_mode(pros::E_MOTOR_BRAKE_HOLD,1);
 	pros::lcd::initialize();
 	
+	imu_1.reset();
+	//imu_2.reset();
+
 	pros::lcd::register_btn1_cb(on_center_button);
 	
     chassis.calibrate();
 	//pros::Task claw_task(claw_move_pid, nullptr);*/
-   
+	
 }
 
 /**
@@ -209,10 +230,20 @@ void competition_initialize() {}
  * from where it left off.
  */
 void autonomous() {
-	chassis.setPose(0, 0, 0);
 	
+	piston.set_value(true);
+	pros::delay(500);
+	
+	chassis.moveToPose(0,26.5,0,4000);
+	double_reverse_bar.move_absolute(450, 80);
+	chassis.waitUntilDone(); 
+	double_reverse_bar.move_absolute(0,80);
+	pros::delay(800);
+	piston.set_value(false);
 
 }
+
+
 int a(){
 	chassis.moveToPose(0,-17.2,0,100000);
 	pros::delay(500);
@@ -221,6 +252,7 @@ int a(){
 	chassis.moveToPose(-2.2,-22.9,34.9,100000);
 	return 0;
 }
+
 /**
  * Runs the operator control code. This function will be started in its own task
  * with the default priority and stack size whenever the robot is enabled via
@@ -234,21 +266,20 @@ int a(){
  * operator control task will be stopped. Re-enabling the robot will restart the
  * task, not resume it from where it left off.
  */
- double target_claw_up = 563.55;
+ double target_claw_up = 579.40;
  double target_claw_down = 211.64;
  void opcontrol() {
 	chassis.setPose(0, 0, 0);
-	pros::Task claw_task_pid(claw_task_move);
+	//pros::Task claw_task_pid(claw_task_move);
 	while (true) {
 		
+		double lift_position = (double_reverse_bar.get_position(0));
 		
-	
 		lemlib::Pose pose = chassis.getPose();
 
 		pros::lcd::print(0, "X: %.1f Y: %.1f", pose.x, pose.y);
 		pros::lcd::print(1, "Heading: %.1f", pose.theta);
-		pros::lcd::print(2, "Claw: %.1f",
-		claw_rotation_sensor.get_position() / 100.0);
+		pros::lcd::print(2, "Lift Position: %.1f", lift_position);
 		
 		int dir = master.get_analog(ANALOG_LEFT_Y);    // Gets amount forward/backward from left joystick
 		int turn = master.get_analog(ANALOG_LEFT_X); 
@@ -261,7 +292,7 @@ int a(){
 		}
 		else if (master.get_analog(ANALOG_RIGHT_Y) < 0) {
 			double_reverse_bar.move_voltage(master.get_analog(ANALOG_RIGHT_Y) * (12000.0 / 127.0));
-			
+			//
 		}
 		else {
 			double_reverse_bar.brake();
@@ -271,16 +302,18 @@ int a(){
 		right_mg.move(dir - turn);                     // Sets right motor voltage
         
 		if (master.get_digital(DIGITAL_L1) == 1) {
-			intake.move_voltage(12000.0);
-			claw_intake.move_voltage(12000.0);
+			//intake.move_voltage(12000.0);
+			//claw_intake.move_voltage(12000.0);
+			piston.set_value(true);
 		}
 		else if (master.get_digital(DIGITAL_L2) == 1) {
-			intake.move_voltage(-12000.0);
-			claw_intake.move_voltage(-12000.0);
+			//intake.move_voltage(-12000.0);
+			//claw_intake.move_voltage(-12000.0);
+			piston.set_value(false);
 		}
 		else {
-			intake.brake();
-			claw_intake.brake();
+			//intake.brake();
+			//claw_intake.brake();
 		}
 
 		if (master.get_digital_new_press(DIGITAL_R1)) {
