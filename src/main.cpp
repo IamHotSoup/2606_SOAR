@@ -76,7 +76,7 @@ lemlib::OdomSensors sensors(&vertical_tracking_wheel, // using odom wheel for th
 );
 
 lemlib::ControllerSettings lateral_controller(
-    15.5, 
+    17.5, 
 	1.0, 
 	4.0, 
 	3.0, //anti windup
@@ -95,7 +95,7 @@ lemlib::ControllerSettings angular_controller(
 	1.0, //small error range, in inches 
 	100, //small error range timeout, in ms
 	3.0, //large error range, in inches
-	250, //large error range timeout, in ms
+	500, //large error range timeout, in ms
 	5  //maximum allecleration (slew)
 );
 
@@ -162,8 +162,59 @@ void claw_task_move(void* param) {
 	}
 	
 	}
+void waitForLift(double target, int timeout = 1500) {
+    int start = pros::millis();
+    while (std::abs(double_reverse_bar.get_position(0) - target) > 10 &&
+           pros::millis() - start < timeout) {
+        pros::delay(10);
+    }
+}
+
+void autonRoutine () {
+	piston.set_value(true);
+	pros::delay(500);
+	
+	chassis.moveToPose(0,26.5,0,4000);
+	double_reverse_bar.move_absolute(350, 80);
+	
+	waitForLift(350);
+
+	
+
+	chassis.waitUntilDone();
+
+	double_reverse_bar.move_absolute(10, 80);
+	waitForLift(0);
+	
+	piston.set_value(false);
+	pros::delay(200);
+	//double_reverse_bar.move_absolute(350, 80);
+	//waitForLift(350);
+	chassis.moveToPose(0, 16.5, 0, 2000, {.forwards = false});
+	pros::delay(200);
+	chassis.turnToHeading(-22.0, 2000);
+	pros::delay(200);
+	//lemlib::Pose p = chassis.getPose();
+	//chassis.moveToPose(13.0, 1.4, -111.3, 8000, {.forwards = false});
+	chassis.moveToPose(13.0, 1.4, -22.0, 8000, {.forwards = false});
+	//chassis.moveToPose(7.5, -2.0, -22, 3000, {.forwards = false});
+
+	chassis.waitUntilDone();
+	chassis.turnToHeading(-111.3, 2000);
 
 
+//double heading = -22.0 * M_PI / 180.0;   // degrees to radians
+//double dist = 20.0;
+
+// forward direction is (sin h, cos h), so going backwards subtracts it
+//double targetX = p.x - dist * std::sin(heading);
+//double targetY = p.y - dist * std::cos(heading);
+
+//chassis.moveToPose(targetX, targetY, heading, 3000, {.forwards = false});
+//chassis.waitUntilDone();
+	
+
+}
 
 
 
@@ -198,6 +249,7 @@ void initialize() {
     chassis.calibrate();
 	//pros::Task claw_task(claw_move_pid, nullptr);*/
 	
+	
 }
 
 /**
@@ -229,20 +281,67 @@ void competition_initialize() {}
  * will be stopped. Re-enabling the robot will restart the task, not re-start it
  * from where it left off.
  */
+
+
+
+
 void autonomous() {
 	
-	piston.set_value(true);
-	pros::delay(500);
+	    pros::Task lift_display([]() {
+        while (true) {
+            lemlib::Pose pose = chassis.getPose();
+
+		pros::lcd::print(0, "X: %.1f Y: %.1f", pose.x, pose.y);
+		pros::lcd::print(1, "Heading: %.1f", pose.theta);
+		pros::lcd::print(2, "Lift Position: %.1f", double_reverse_bar.get_position(0));
+		pros::delay(20);
+        }
+    });
+
+		pros::Task auton_task(autonRoutine);
+		
+		int start = pros::millis();
+    	while (auton_task.get_state() != pros::E_TASK_STATE_DELETED &&
+           pros::millis() - start < 15000) {
+        pros::delay(10);
+   		 }
+
+    // hard stop, whether it finished or timed out
+    	auton_task.remove();
+   		chassis.cancelAllMotions();
+    	left_mg.brake();
+    	right_mg.brake();
+    	double_reverse_bar.brake();
+    	lift_display.remove();
+	//piston.set_value(true);
+	//pros::delay(500);
 	
-	chassis.moveToPose(0,26.5,0,4000);
-	double_reverse_bar.move_absolute(450, 80);
-	chassis.waitUntilDone(); 
-	double_reverse_bar.move_absolute(0,80);
-	pros::delay(800);
-	piston.set_value(false);
+	//chassis.moveToPose(0,26.5,0,4000);
+	//double_reverse_bar.move_absolute(350, 80);
+	
+	//waitForLift(350);
+
+	//pros::delay(500);
+
+	//double_reverse_bar.move_absolute(10, 80);
+	//waitForLift(0);
+	
+	//piston.set_value(false);
+	//pros::delay(400);
+	
+	//chassis.moveToPose(0, 16.5, 0, 2000, {.forwards = false});
+	//pros::delay(200);
+	//chassis.turnToHeading(-22.0, 2000);
+	//pros::delay(200);
+	
+	//chassis.moveToPose(13.0, 1.4, -111.3, 8000, {.forwards = false});
+
+
+
+
 
 }
-
+double lift_max = 2100.0;
 
 int a(){
 	chassis.moveToPose(0,-17.2,0,100000);
@@ -275,14 +374,16 @@ int a(){
 		
 		double lift_position = (double_reverse_bar.get_position(0));
 		
+		double voltage_ramping = (-(3.81 * lift_position) + 12000.0) /(12000.0 / 127.0);
+
 		lemlib::Pose pose = chassis.getPose();
 
 		pros::lcd::print(0, "X: %.1f Y: %.1f", pose.x, pose.y);
 		pros::lcd::print(1, "Heading: %.1f", pose.theta);
 		pros::lcd::print(2, "Lift Position: %.1f", lift_position);
 		
-		int dir = master.get_analog(ANALOG_LEFT_Y);    // Gets amount forward/backward from left joystick
-		int turn = master.get_analog(ANALOG_LEFT_X); 
+		double dir = master.get_analog(ANALOG_LEFT_Y);    // Gets amount forward/backward from left joystick
+		double turn = master.get_analog(ANALOG_LEFT_X); 
 			
 		if (master.get_analog(ANALOG_RIGHT_Y) > 0) {
 			double_reverse_bar.move_voltage(master.get_analog(ANALOG_RIGHT_Y) * (12000.0 / 127.0));
@@ -298,8 +399,12 @@ int a(){
 			double_reverse_bar.brake();
 		}
 
-		left_mg.move(dir + turn);                      // Sets left motor voltage
-		right_mg.move(dir - turn);                     // Sets right motor voltage
+		double left_input = std::clamp(dir + turn, -voltage_ramping, voltage_ramping);
+		double right_input = std::clamp(dir - turn, -voltage_ramping, voltage_ramping);
+
+
+		left_mg.move(left_input);                      // Sets left motor voltage
+		right_mg.move(right_input);                     // Sets right motor voltage
         
 		if (master.get_digital(DIGITAL_L1) == 1) {
 			//intake.move_voltage(12000.0);
@@ -340,7 +445,12 @@ else {
 	controller_input.store(0.0);         // belongs to X/Y, not R1/R2
 }
 		
-
+if (master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN)) {
+	left_mg.brake();
+    right_mg.brake();
+    double_reverse_bar.brake();
+	break;
+}
 		pros::delay(20);                               // Run for 20 ms then update
 	}
 }
