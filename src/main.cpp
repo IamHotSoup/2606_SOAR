@@ -76,9 +76,9 @@ lemlib::OdomSensors sensors(&vertical_tracking_wheel, // using odom wheel for th
 );
 
 lemlib::ControllerSettings lateral_controller(
-    17.5, 
+    8.5, 
 	1.0, 
-	4.0, 
+	4.5, 
 	3.0, //anti windup
 	.7, //small error range, in inches 
 	100, //small error range timeout, in ms
@@ -92,9 +92,9 @@ lemlib::ControllerSettings angular_controller(
 	0.0, 
 	12.5, 
 	3.0, //anti windup
-	1.0, //small error range, in inches 
+	3.0, //small error range, in inches 
 	100, //small error range timeout, in ms
-	3.0, //large error range, in inches
+	7.0, //large error range, in inches
 	500, //large error range timeout, in ms
 	5  //maximum allecleration (slew)
 );
@@ -118,7 +118,7 @@ std::atomic<double> claw_target{0.0};
 std::atomic<bool> claw_pid_enabled{false};
 std::atomic<bool> claw_new_target{false};
 std::atomic<bool> user_control_enabled{false};
-
+std::atomic<bool> auton_done{false};
 
 
 void claw_task_move(void* param) {
@@ -164,13 +164,90 @@ void claw_task_move(void* param) {
 	}
 void waitForLift(double target, int timeout = 1500) {
     int start = pros::millis();
-    while (std::abs(double_reverse_bar.get_position(0) - target) > 10 &&
+    while (std::abs(double_reverse_bar.get_position(0) - target) > 40 &&
            pros::millis() - start < timeout) {
         pros::delay(10);
     }
 }
 
+void new_autoRoutine(){
+	//match auton routine to score double pin
+	auton_done = false;
+
+	piston.set_value(true);
+	pros::delay(500);
+	
+	chassis.moveToPose(-17.8,16.7,-93.8,4000);
+	double_reverse_bar.move_absolute(350, 80);
+	
+	waitForLift(350);
+
+	
+
+	chassis.waitUntilDone();
+
+	double_reverse_bar.move_absolute(0, 80);
+	waitForLift(0);
+	
+	piston.set_value(false);
+	pros::delay(200);
+	//scores first pin
+
+
+	chassis.moveToPoint(12.1, 16.7, 2000, {.forwards = false});
+	chassis.waitUntilDone();
+	pros::delay(200);
+
+	chassis.turnToHeading(-180.0, 2000);
+	chassis.waitUntilDone();
+
+	chassis.moveToPoint(12.1,4.7, 4000);
+	chassis.waitUntilDone();
+	
+
+	piston.set_value(true);
+	double_reverse_bar.move_absolute(550, 80);
+	//grabbed pin from matchloader
+	
+
+
+	chassis.moveToPoint(12.1, 16.7, 2000, {.forwards = false});
+	chassis.waitUntilDone();
+	pros::delay(200);
+
+	chassis.turnToHeading(-90.0, 4000);
+	chassis.waitUntilDone();
+	pros::delay(200);
+
+	chassis.moveToPoint(-18.8,16.7,4000);
+	
+	
+	
+
+	
+
+	chassis.waitUntilDone();
+
+	double_reverse_bar.move_absolute(400, 60);
+	waitForLift(400);
+	
+	piston.set_value(false);
+	pros::delay(200);
+	//scores second pin
+
+	chassis.moveToPose(12.1, 16.7, -90.0, 2000, {.forwards = false});
+	chassis.waitUntilDone();
+
+	chassis.turnToHeading(-180.0, 2000);
+	chassis.waitUntilDone();
+	//moves to infront of matchloader so driver control begins in good position
+
+	auton_done = true;
+}
+
 void autonRoutine () {
+	//match auton to score 1 pin; for sure works and is tested
+	auton_done = false;
 	piston.set_value(true);
 	pros::delay(500);
 	
@@ -188,32 +265,40 @@ void autonRoutine () {
 	
 	piston.set_value(false);
 	pros::delay(200);
+
 	//double_reverse_bar.move_absolute(350, 80);
 	//waitForLift(350);
+
 	chassis.moveToPose(0, 16.5, 0, 2000, {.forwards = false});
 	pros::delay(200);
 	chassis.turnToHeading(-22.0, 2000);
 	pros::delay(200);
+
 	//lemlib::Pose p = chassis.getPose();
 	//chassis.moveToPose(13.0, 1.4, -111.3, 8000, {.forwards = false});
+
 	chassis.moveToPose(13.0, 1.4, -22.0, 8000, {.forwards = false});
 	//chassis.moveToPose(7.5, -2.0, -22, 3000, {.forwards = false});
 
+
 	chassis.waitUntilDone();
 	chassis.turnToHeading(-111.3, 2000);
+	chassis.waitUntilDone();
 
-
-//double heading = -22.0 * M_PI / 180.0;   // degrees to radians
-//double dist = 20.0;
-
-// forward direction is (sin h, cos h), so going backwards subtracts it
-//double targetX = p.x - dist * std::sin(heading);
-//double targetY = p.y - dist * std::cos(heading);
-
-//chassis.moveToPose(targetX, targetY, heading, 3000, {.forwards = false});
-//chassis.waitUntilDone();
 	
 
+
+	//double heading = -22.0 * M_PI / 180.0;   // degrees to radians
+	//double dist = 20.0;
+
+	// forward direction is (sin h, cos h), so going backwards subtracts it
+	//double targetX = p.x - dist * std::sin(heading);
+	//double targetY = p.y - dist * std::cos(heading);
+
+	//chassis.moveToPose(targetX, targetY, heading, 3000, {.forwards = false});
+	//chassis.waitUntilDone();
+	
+	auton_done = true;
 }
 
 
@@ -297,8 +382,10 @@ void autonomous() {
 		pros::delay(20);
         }
     });
-
-		pros::Task auton_task(autonRoutine);
+		
+		auton_done = false;
+		pros::Task auton_task(new_autoRoutine);
+		//pros::Task auton_task(autonRoutine);
 		
 		int start = pros::millis();
     	while (auton_task.get_state() != pros::E_TASK_STATE_DELETED &&
@@ -306,13 +393,18 @@ void autonomous() {
         pros::delay(10);
    		 }
 
+		 if (!auton_done) {
+			auton_task.remove();
+			chassis.cancelAllMotions();
+		 }
+
     // hard stop, whether it finished or timed out
-    	auton_task.remove();
+    	
    		chassis.cancelAllMotions();
     	left_mg.brake();
     	right_mg.brake();
     	double_reverse_bar.brake();
-    	lift_display.remove();
+    	
 	//piston.set_value(true);
 	//pros::delay(500);
 	
