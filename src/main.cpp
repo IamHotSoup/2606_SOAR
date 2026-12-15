@@ -162,6 +162,7 @@ void claw_task_move(void* param) {
 	}
 	
 	}
+
 void waitForLift(double target, int timeout = 1500) {
     int start = pros::millis();
     while (std::abs(double_reverse_bar.get_position(0) - target) > 40 &&
@@ -170,6 +171,11 @@ void waitForLift(double target, int timeout = 1500) {
     }
 }
 
+//this is the path needed to transfer the pins from right goal to the middle goal
+void transfer_fn(){
+	chassis.moveToPose(0,0,0,0);
+}
+double transfer_height = 376.0;
 void new_autoRoutine(){
 	//match auton routine to score double pin
 	auton_done = false;
@@ -177,14 +183,25 @@ void new_autoRoutine(){
 	piston.set_value(true);
 	pros::delay(500);
 	
-	chassis.moveToPose(-17.8,16.7,-93.8,4000);
+	chassis.moveToPoint(0,18.0, 4000);
 	double_reverse_bar.move_absolute(350, 80);
+	chassis.turnToHeading(-90, 2000);
+	chassis.waitUntilDone();
+	chassis.moveToPoint(-17.8, 18.0, 4000, {.maxSpeed = 60, .minSpeed = 20});
+	
+	//chassis.moveToPoint(-17.8, 18.0, 4000, {.maxSpeed = 60, .minSpeed = 20});
+
+	//chassis.moveToPose(-17.8,18.0,-90.0,4000, { .minSpeed = 50});
+	//double_reverse_bar.move_absolute(350, 80);
+	
 	
 	waitForLift(350);
 
 	
 
 	chassis.waitUntilDone();
+	pros::delay(300);
+
 
 	double_reverse_bar.move_absolute(0, 80);
 	waitForLift(0);
@@ -194,9 +211,9 @@ void new_autoRoutine(){
 	//scores first pin
 
 
-	chassis.moveToPoint(12.1, 16.7, 2000, {.forwards = false});
+	chassis.moveToPoint(12.1, 18.0, 2000, {.forwards = false});
 	chassis.waitUntilDone();
-	pros::delay(200);
+	
 
 	chassis.turnToHeading(-180.0, 2000);
 	chassis.waitUntilDone();
@@ -211,15 +228,16 @@ void new_autoRoutine(){
 	
 
 
-	chassis.moveToPoint(12.1, 16.7, 2000, {.forwards = false});
+	chassis.moveToPoint(12.1, 18.0, 2000, {.forwards = false});
 	chassis.waitUntilDone();
-	pros::delay(200);
+	
 
 	chassis.turnToHeading(-90.0, 4000);
 	chassis.waitUntilDone();
-	pros::delay(200);
+	
+	double_reverse_bar.move_absolute(650, 70);
 
-	chassis.moveToPoint(-18.8,16.7,4000);
+	chassis.moveToPoint(-17.0,18.0,4000);
 	
 	
 	
@@ -235,7 +253,7 @@ void new_autoRoutine(){
 	pros::delay(200);
 	//scores second pin
 
-	chassis.moveToPose(12.1, 16.7, -90.0, 2000, {.forwards = false});
+	chassis.moveToPose(12.1, 18.0, -90.0, 2000, {.forwards = false});
 	chassis.waitUntilDone();
 
 	chassis.turnToHeading(-180.0, 2000);
@@ -333,6 +351,7 @@ void initialize() {
 	
     chassis.calibrate();
 	//pros::Task claw_task(claw_move_pid, nullptr);*/
+	double_reverse_bar.tare_position();
 	
 	
 }
@@ -459,8 +478,21 @@ int a(){
  */
  double target_claw_up = 579.40;
  double target_claw_down = 211.64;
+
+double slew(double target, double prev, double step) {
+    double delta = target - prev;
+    if (delta > step) return prev + step;
+    if (delta < -step) return prev - step;
+    return target;
+}
+
+
+
+
  void opcontrol() {
-	chassis.setPose(0, 0, 0);
+	double prev_left = 0.0;
+	double prev_right = 0.0;
+	const double slew_step = 8.0; 
 	//pros::Task claw_task_pid(claw_task_move);
 	while (true) {
 		
@@ -480,8 +512,8 @@ int a(){
 		if (master.get_analog(ANALOG_RIGHT_Y) > 0) {
 			double_reverse_bar.move_voltage(master.get_analog(ANALOG_RIGHT_Y) * (12000.0 / 127.0));
 			claw_target.store(target_claw_up);
-	claw_new_target.store(true);
-	claw_pid_enabled.store(true);
+		claw_new_target.store(true);
+		claw_pid_enabled.store(true);
 		}
 		else if (master.get_analog(ANALOG_RIGHT_Y) < 0) {
 			double_reverse_bar.move_voltage(master.get_analog(ANALOG_RIGHT_Y) * (12000.0 / 127.0));
@@ -491,12 +523,17 @@ int a(){
 			double_reverse_bar.brake();
 		}
 
-		double left_input = std::clamp(dir + turn, -voltage_ramping, voltage_ramping);
+		double left_input  = std::clamp(dir + turn, -voltage_ramping, voltage_ramping);
 		double right_input = std::clamp(dir - turn, -voltage_ramping, voltage_ramping);
 
+		//left_input  = slew(left_input,  prev_left,  slew_step);
+		//right_input = slew(right_input, prev_right, slew_step);
 
-		left_mg.move(left_input);                      // Sets left motor voltage
-		right_mg.move(right_input);                     // Sets right motor voltage
+		//prev_left  = left_input;
+		//prev_right = right_input;
+
+		left_mg.move(left_input);
+		right_mg.move(right_input);                 // Sets right motor voltage
         
 		if (master.get_digital(DIGITAL_L1) == 1) {
 			//intake.move_voltage(12000.0);
@@ -514,35 +551,35 @@ int a(){
 		}
 
 		if (master.get_digital_new_press(DIGITAL_R1)) {
-	claw_target.store(target_claw_up);
-	claw_new_target.store(true);
-	claw_pid_enabled.store(true);
-}
+			claw_target.store(target_claw_up);
+			claw_new_target.store(true);
+			claw_pid_enabled.store(true);
+		}
 		else if (master.get_digital_new_press(DIGITAL_R2)) {
-	claw_target.store(target_claw_down);
-	claw_new_target.store(true);
-	claw_pid_enabled.store(true);
-}
+			claw_target.store(target_claw_down);
+			claw_new_target.store(true);
+			claw_pid_enabled.store(true);
+		}
 
 // Y / X: manual control (hold to move)
-if (master.get_digital(DIGITAL_X)) {
-	claw_pid_enabled.store(false);       // cancels any preset move
-	controller_input.store(-12000.0);
-}
-else if (master.get_digital(DIGITAL_B)) {
-	claw_pid_enabled.store(false);
-	controller_input.store(12000.0);
-}
-else {
-	controller_input.store(0.0);         // belongs to X/Y, not R1/R2
-}
+		if (master.get_digital(DIGITAL_X)) {
+			claw_pid_enabled.store(false);       // cancels any preset move
+			controller_input.store(-12000.0);
+		}
+		else if (master.get_digital(DIGITAL_B)) {
+			claw_pid_enabled.store(false);
+			controller_input.store(12000.0);
+		}
+		else {
+			controller_input.store(0.0);         // belongs to X/Y, not R1/R2
+		}
 		
-if (master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN)) {
-	left_mg.brake();
-    right_mg.brake();
-    double_reverse_bar.brake();
-	break;
-}
+		if (master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN)) {
+			left_mg.brake();
+    		right_mg.brake();
+    		double_reverse_bar.brake();
+			break;
+		}
 		pros::delay(20);                               // Run for 20 ms then update
 	}
 }
