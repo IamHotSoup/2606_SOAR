@@ -78,7 +78,7 @@ lemlib::OdomSensors sensors(&vertical_tracking_wheel, // using odom wheel for th
 lemlib::ControllerSettings lateral_controller(
     8.5, 
 	1.0, 
-	4.5, 
+	5.5, 
 	3.0, //anti windup
 	.7, //small error range, in inches 
 	100, //small error range timeout, in ms
@@ -88,14 +88,14 @@ lemlib::ControllerSettings lateral_controller(
 );
 
 lemlib::ControllerSettings angular_controller(
-    2.0,
+    3.0,
 	0.0, 
 	12.5, 
 	3.0, //anti windup
 	3.0, //small error range, in inches 
 	100, //small error range timeout, in ms
 	7.0, //large error range, in inches
-	500, //large error range timeout, in ms
+	700, //large error range timeout, in ms
 	5  //maximum allecleration (slew)
 );
 
@@ -171,11 +171,309 @@ void waitForLift(double target, int timeout = 1500) {
     }
 }
 
+void initial_pin(){
+	piston.set_value(true);
+	pros::delay(500);
+	
+	chassis.moveToPoint(0,18.0, 4000);
+	double_reverse_bar.move_absolute(350, 80);
+	chassis.turnToHeading(-90, 2000);
+	chassis.waitUntilDone();
+	chassis.moveToPoint(-17.0, 18.0, 4000, {.maxSpeed = 60, .minSpeed = 20});
+	
+	//chassis.moveToPoint(-17.8, 18.0, 4000, {.maxSpeed = 60, .minSpeed = 20});
+
+	//chassis.moveToPose(-17.8,18.0,-90.0,4000, { .minSpeed = 50});
+	//double_reverse_bar.move_absolute(350, 80);
+	
+	
+	waitForLift(350);
+
+	
+
+	chassis.waitUntilDone();
+	pros::delay(300);
+
+
+	double_reverse_bar.move_absolute(0, 80);
+	waitForLift(0);
+	
+	piston.set_value(false);
+	pros::delay(200);
+}
+
+void first_stack(){
+	chassis.moveToPoint(12.5, 18.0, 2000, {.forwards = false});
+	chassis.waitUntilDone();
+	
+
+	chassis.turnToHeading(-180.0, 2000);
+	chassis.waitUntilDone();
+
+	chassis.moveToPoint(12.5,4.7, 4000);
+	chassis.waitUntilDone();
+	
+
+	piston.set_value(true);
+	double_reverse_bar.move_absolute(550, 80);
+	//grabbed pin from matchloader
+	
+
+
+	chassis.moveToPoint(12.5, 18.0, 2000, {.forwards = false});
+	chassis.waitUntilDone();
+	
+
+	chassis.turnToHeading(-90.0, 4000);
+	chassis.waitUntilDone();
+	
+	double_reverse_bar.move_absolute(650, 70);
+
+	chassis.moveToPoint(-16.5,18.0,4000);
+	
+	
+	
+
+	
+
+	chassis.waitUntilDone();
+
+	double_reverse_bar.move_absolute(400, 60);
+	waitForLift(400);
+	
+	piston.set_value(false);
+	pros::delay(200);
+	//scores second pin
+}
+
+void two_stack(){
+	chassis.moveToPoint(12.5, 18.0, 2000, {.forwards = false, .maxSpeed = 50});
+	double_reverse_bar.move_absolute(0, 80);
+	chassis.waitUntilDone();
+
+	chassis.turnToHeading(-180.0, 2000);
+	chassis.waitUntilDone();
+
+	//code to get more pins onto goal
+
+	chassis.moveToPoint(12.5,4.7, 4000);
+	chassis.waitUntilDone();
+	
+
+	piston.set_value(true);
+	double_reverse_bar.move_absolute(550, 80);
+	//grabbed pin from matchloader
+	
+
+
+	chassis.moveToPoint(12.5, 18.0, 2000, {.forwards = false});
+	chassis.waitUntilDone();
+	
+
+	chassis.turnToHeading(-90.0, 4000);
+	chassis.waitUntilDone();
+	pros::delay(500);
+	double_reverse_bar.move_absolute(950, 70);
+
+	chassis.moveToPoint(-16.5,18.0,4000, {.maxSpeed = 40, .minSpeed = 20});
+	
+	
+	
+
+	
+
+	chassis.waitUntilDone();
+	pros::delay(500);
+
+
+	double_reverse_bar.move_absolute(700, 60);
+	waitForLift(400);
+	
+	piston.set_value(false);
+	pros::delay(200);
+}
+
+
+
 //this is the path needed to transfer the pins from right goal to the middle goal
 void transfer_fn(){
-	chassis.moveToPose(0,0,0,0);
+	double_reverse_bar.move_absolute(376.0, 80);
+	waitForLift(376.0);
+	pros::delay(500);
+	piston.set_value(true);
+	pros::delay(500);
+
+	double_reverse_bar.move_absolute(929.0, 20);
+	waitForLift(929.0);
+
+
+
+
+	chassis.moveToPoint(-6.0,18.0, 4000, {.forwards =false,.maxSpeed=30});
+	chassis.waitUntilDone();
+
+	pros::delay(500);
+
+	chassis.moveToPose(-43.7, 62.2, -48.4, 4000);
+	double_reverse_bar.move_absolute(929.0, 80);
+
+	chassis.waitUntilDone();
+
+	double_reverse_bar.move_absolute(587.0, 80);
+	waitForLift(587.0);
+	piston.set_value(false);
+	pros::delay(500);
+	chassis.moveToPoint(-43.7, 52.2, 4000, {.forwards =false,.maxSpeed=30});
+	//double_reverse_bar.move_absolute(500, 30);
+	//chassis.waitUntilDone();
+	//double_reverse_bar.move_absolute(376.0, 30);
+	//waitForLift(376.0);
+	//pros::delay(100);
+	//piston.set_value(false);
+	//pros::delay(500);
+	//chassis.movetoPose(0,0,0,4000);
+
 }
 double transfer_height = 376.0;
+
+void skills_autonRoutine(){
+	
+	auton_done = false;
+
+	initial_pin();
+	first_stack();
+	//two_stack();
+	//transfer_fn();
+
+	auton_done = true;
+}
+
+void skills_sautonRoutine(){
+	auton_done = false;
+
+	piston.set_value(true);
+	pros::delay(500);
+	
+	chassis.moveToPoint(0,18.0, 4000);
+	double_reverse_bar.move_absolute(350, 80);
+	chassis.turnToHeading(-90, 2000);
+	chassis.waitUntilDone();
+	chassis.moveToPoint(-17.0, 18.0, 4000, {.maxSpeed = 60, .minSpeed = 20});
+	
+	//chassis.moveToPoint(-17.8, 18.0, 4000, {.maxSpeed = 60, .minSpeed = 20});
+
+	//chassis.moveToPose(-17.8,18.0,-90.0,4000, { .minSpeed = 50});
+	//double_reverse_bar.move_absolute(350, 80);
+	
+	
+	waitForLift(350);
+
+	
+
+	chassis.waitUntilDone();
+	pros::delay(300);
+
+
+	double_reverse_bar.move_absolute(0, 80);
+	waitForLift(0);
+	
+	piston.set_value(false);
+	pros::delay(200);
+	//scores first pin
+
+
+	chassis.moveToPoint(12.5, 18.0, 2000, {.forwards = false});
+	chassis.waitUntilDone();
+	
+
+	chassis.turnToHeading(-180.0, 2000);
+	chassis.waitUntilDone();
+
+	chassis.moveToPoint(12.5,4.7, 4000);
+	chassis.waitUntilDone();
+	
+
+	piston.set_value(true);
+	double_reverse_bar.move_absolute(550, 80);
+	//grabbed pin from matchloader
+	
+
+
+	chassis.moveToPoint(12.5, 18.0, 2000, {.forwards = false});
+	chassis.waitUntilDone();
+	
+
+	chassis.turnToHeading(-90.0, 4000);
+	chassis.waitUntilDone();
+	
+	double_reverse_bar.move_absolute(650, 70);
+
+	chassis.moveToPoint(-16.5,18.0,4000);
+	
+	
+	
+
+	
+
+	chassis.waitUntilDone();
+
+	double_reverse_bar.move_absolute(400, 60);
+	waitForLift(400);
+	
+	piston.set_value(false);
+	pros::delay(200);
+	//scores second pin
+
+	chassis.moveToPoint(12.5, 18.0, 2000, {.forwards = false, .maxSpeed = 50});
+	double_reverse_bar.move_absolute(0, 80);
+	chassis.waitUntilDone();
+
+	chassis.turnToHeading(-180.0, 2000);
+	chassis.waitUntilDone();
+
+	//code to get more pins onto goal
+
+	chassis.moveToPoint(12.5,4.7, 4000);
+	chassis.waitUntilDone();
+	
+
+	piston.set_value(true);
+	double_reverse_bar.move_absolute(550, 80);
+	//grabbed pin from matchloader
+	
+
+
+	chassis.moveToPoint(12.5, 18.0, 2000, {.forwards = false});
+	chassis.waitUntilDone();
+	
+
+	chassis.turnToHeading(-90.0, 4000);
+	chassis.waitUntilDone();
+	pros::delay(500);
+	double_reverse_bar.move_absolute(950, 70);
+
+	chassis.moveToPoint(-16.5,18.0,4000, {.maxSpeed = 40, .minSpeed = 20});
+	
+	
+	
+
+	
+
+	chassis.waitUntilDone();
+	pros::delay(500);
+
+
+	double_reverse_bar.move_absolute(700, 60);
+	waitForLift(400);
+	
+	piston.set_value(false);
+	pros::delay(200);
+
+	transfer_fn();
+
+	auton_done = true;
+}
+
 void new_autoRoutine(){
 	//match auton routine to score double pin
 	auton_done = false;
@@ -211,14 +509,14 @@ void new_autoRoutine(){
 	//scores first pin
 
 
-	chassis.moveToPoint(12.1, 18.0, 2000, {.forwards = false});
+	chassis.moveToPoint(12.5, 18.0, 2000, {.forwards = false});
 	chassis.waitUntilDone();
 	
 
 	chassis.turnToHeading(-180.0, 2000);
 	chassis.waitUntilDone();
 
-	chassis.moveToPoint(12.1,4.7, 4000);
+	chassis.moveToPoint(12.5,4.7, 4000);
 	chassis.waitUntilDone();
 	
 
@@ -228,7 +526,7 @@ void new_autoRoutine(){
 	
 
 
-	chassis.moveToPoint(12.1, 18.0, 2000, {.forwards = false});
+	chassis.moveToPoint(12.5, 18.0, 2000, {.forwards = false});
 	chassis.waitUntilDone();
 	
 
@@ -237,7 +535,7 @@ void new_autoRoutine(){
 	
 	double_reverse_bar.move_absolute(650, 70);
 
-	chassis.moveToPoint(-17.0,18.0,4000);
+	chassis.moveToPoint(-16.5,18.0,4000);
 	
 	
 	
@@ -253,7 +551,7 @@ void new_autoRoutine(){
 	pros::delay(200);
 	//scores second pin
 
-	chassis.moveToPose(12.1, 18.0, -90.0, 2000, {.forwards = false});
+	chassis.moveToPose(12.5, 18.0, -90.0, 2000, {.forwards = false});
 	chassis.waitUntilDone();
 
 	chassis.turnToHeading(-180.0, 2000);
@@ -386,7 +684,39 @@ void competition_initialize() {}
  * from where it left off.
  */
 
+void skills_autonomous() {
+    chassis.setPose(0, 0, 0);   // routine assumes it starts here, so place the robot first
 
+    pros::Task lift_display([]() {
+        while (true) {
+            lemlib::Pose pose = chassis.getPose();
+            pros::lcd::print(0, "X: %.1f Y: %.1f", pose.x, pose.y);
+            pros::lcd::print(1, "Heading: %.1f", pose.theta);
+            pros::lcd::print(2, "Lift Position: %.1f", double_reverse_bar.get_position(0));
+            pros::delay(20);
+        }
+    });
+
+    auton_done = false;
+    pros::Task skills_task(skills_autonRoutine);
+
+    int start = pros::millis();
+    while (!auton_done &&
+           pros::millis() - start < 60000 &&
+           !master.get_digital(pros::E_CONTROLLER_DIGITAL_DOWN)) {   // DOWN aborts
+        pros::delay(10);
+    }
+
+    if (!auton_done) {          // timed out or aborted
+        skills_task.remove();
+        chassis.cancelAllMotions();
+    }
+
+    left_mg.brake();
+    right_mg.brake();
+    double_reverse_bar.brake();
+    lift_display.remove();
+}
 
 
 void autonomous() {
@@ -492,7 +822,8 @@ double slew(double target, double prev, double step) {
  void opcontrol() {
 	double prev_left = 0.0;
 	double prev_right = 0.0;
-	const double slew_step = 8.0; 
+	double prev_dir = 0.0;
+	const double slew_step = 15.0; 
 	//pros::Task claw_task_pid(claw_task_move);
 	while (true) {
 		
@@ -523,6 +854,8 @@ double slew(double target, double prev, double step) {
 			double_reverse_bar.brake();
 		}
 
+		dir = slew(dir, prev_dir, slew_step);
+
 		double left_input  = std::clamp(dir + turn, -voltage_ramping, voltage_ramping);
 		double right_input = std::clamp(dir - turn, -voltage_ramping, voltage_ramping);
 
@@ -531,6 +864,8 @@ double slew(double target, double prev, double step) {
 
 		//prev_left  = left_input;
 		//prev_right = right_input;
+
+		prev_dir = dir;
 
 		left_mg.move(left_input);
 		right_mg.move(right_input);                 // Sets right motor voltage
@@ -580,6 +915,13 @@ double slew(double target, double prev, double step) {
     		double_reverse_bar.brake();
 			break;
 		}
+
+		if (master.get_digital(pros::E_CONTROLLER_DIGITAL_LEFT) &&
+    master.get_digital_new_press(pros::E_CONTROLLER_DIGITAL_RIGHT)) {
+    skills_autonomous();
+    prev_dir = 0.0;   // reset the slew state after the routine
+}
+
 		pros::delay(20);                               // Run for 20 ms then update
 	}
 }
